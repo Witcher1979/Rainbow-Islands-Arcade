@@ -197,6 +197,7 @@ void ym2151_sample(YM2151 *y, float *outl, float *outr) {
         case 5: case 6: out = o[2] + o[1] + o[3]; break;
         default: out = o[0] + o[2] + o[1] + o[3]; break;
         }
+        if ((y->mute >> ch) & 1) continue;
         if (rc & 0x40) L += out;
         if (rc & 0x80) R += out;
     }

@@ -1,5 +1,7 @@
 /* Headless runner for the arcade board: run frames, save pictures and sound, print state. */
 #include "machine.h"
+#include "amiga_music.h"
+#include "sound.h"
 #include "m68k_rt.h"
 #include "hdpack.h"
 #include <stdio.h>
@@ -10,7 +12,7 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s rbisland.zip cchip_upd78c11.bin cchip_b22-15.53 [--frames N] [--png DIR --every K] [--coin F] [--start F]\n", argv[0]); return 1; }
     char err[400];
     if (!machine_load(argv[1], argv[2], argv[3], err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
-    int state_test = -1;
+    int state_test = -1; int cmd_at[16], cmd_v[16], ncmd = 0;
     int coin2 = 0, hold = 0, hold_from = 0;
     char press_port = 0; int press_bit = 0, press_at = -1;
     int frames = 600, every = 60; const char *png = NULL, *wav = NULL; int coin = -1, start = -1;
@@ -23,6 +25,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--coin2")) coin2 = 1;
         else if (!strcmp(argv[i], "--hold")) { sscanf(argv[++i], "%d@%d", &hold, &hold_from); }
         else if (!strcmp(argv[i], "--wav")) wav = argv[++i];
+        else if (!strcmp(argv[i], "--amiga-install")) { if (!amusic_install(argv[++i], err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; } }
+        else if (!strcmp(argv[i], "--amiga")) { if (!amusic_load(err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; } amusic_enable(1); machine_reset(); }
+        else if (!strcmp(argv[i], "--cmd")) { int c, f; sscanf(argv[++i], "%x@%d", &c, &f); cmd_at[ncmd] = f; cmd_v[ncmd++] = c; }
         else if (!strcmp(argv[i], "--state-test")) state_test = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--press")) { sscanf(argv[++i], "%c:%d@%d", &press_port, &press_bit, &press_at); }
     }
@@ -49,6 +54,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "state test: %zu bytes, after reload %s\n", n, n2 == n3 && !memcmp(s2, s3, n2) ? "IDENTICAL" : "DIFFERENT");
             free(s1); free(s2); free(s3);
         }
+        for (int c = 0; c < ncmd; c++) if (cmd_at[c] == f) { sound_master_port_w(0); sound_master_comm_w((uint8_t)(cmd_v[c] & 15)); sound_master_comm_w((uint8_t)(cmd_v[c] >> 4)); }
         machine_run_frame();
         if (wf) { static int16_t a[2 * 735]; machine_audio(a, 735, 44100); fwrite(a, 4, 735, wf); wn += 735; }
         if (png && f % every == 0) {

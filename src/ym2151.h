@@ -22,6 +22,7 @@ typedef struct YM2151 {
     void (*ct)(void *ctx, int value);        /* CT1/CT2 pins (register $1B bits 6-7, as 0..3) */
     void *ctx;
     int irq_state;
+    uint8_t mute;                            /* channels left out of the output (bit per channel) */
 } YM2151;
 
 void ym2151_init(YM2151 *y, double clock);

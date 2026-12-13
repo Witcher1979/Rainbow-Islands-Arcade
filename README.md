@@ -14,6 +14,8 @@ The program contains no game data. You need your own copies of three files:
 | `cchip_upd78c11.bin` | the C-Chip start-up ROM (4 KB) |
 | `cchip_b22-15.53` | the C-Chip program for Rainbow Islands (8 KB) |
 
+For the **Amiga music** setting you also need your Amiga Rainbow Islands (the WHDLoad `.lha` archive, the same file the [Amiga PC version](https://github.com/Witcher1979/rainbow-islands) uses). If the Amiga PC version is already installed on the same computer, it is found automatically.
+
 ## How to play
 
 1. Download `RainbowIslandsArcade-windows-x64.zip` and unzip it.
@@ -35,9 +37,11 @@ The program contains no game data. You need your own copies of three files:
 | Smooth motion | frame blending for rates that are not a multiple of 60 |
 | Run-ahead | one frame less input lag |
 | Widescreen playfield | off, decorative border, extended scenery, blurred mirror |
-| Music | arcade or Amiga |
+| Music | arcade or Amiga (see below) |
 | Jump | jump button only (arcade), or up also jumps |
 | Sound | on or off |
+
+**Amiga music:** the arcade tunes are replaced by the matching tunes of the Amiga version, played by the Amiga game's own music player through an emulated Amiga sound chip. The arcade sound effects stay. The first time you pick it, the game asks for your Amiga `.lha` (once). A few short arcade jingles have no Amiga version; those still play the arcade tune.
 
 At 4K the picture is scaled to the largest whole multiple and then smoothed only at the edges, so pixels stay sharp and even.
 

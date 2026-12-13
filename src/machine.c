@@ -3,6 +3,7 @@
 #include "m68k_rt.h"
 #include "upd7810.h"
 #include "sound.h"
+#include "amiga_music.h"
 #include "platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -245,6 +246,7 @@ void machine_reset(void) {
     PC = (uint32_t)MEM[4] << 24 | MEM[5] << 16 | MEM[6] << 8 | MEM[7];
     next_vbl = FRAME_CYCLES; IO.frame = 0;
     arcade_reset(); arcade_command(0xef);
+    amusic_reset();
 }
 
 /* ---- video ---- */
@@ -308,12 +310,13 @@ void machine_render(uint8_t *rgb) {
 void machine_audio(int16_t *lr, int n, int rate) {
     memset(lr, 0, (size_t)n * 4);
     arcade_render(lr, n, rate, 0.9f);
+    amusic_render(lr, n, rate);
 }
 
 /* ---- state: everything on the board, for save games and run-ahead ---- */
 #define PUT(x) do { memcpy(p, &(x), sizeof(x)); p += sizeof(x); } while (0)
 #define GET(x) do { memcpy(&(x), p, sizeof(x)); p += sizeof(x); } while (0)
-static const char STATE_MAGIC[8] = {'R', 'B', 'A', 'S', 'T', 'A', 'T', '1'};
+static const char STATE_MAGIC[8] = {'R', 'B', 'A', 'S', 'T', 'A', 'T', '2'};
 static size_t core_size(void) {
     return 8 + sizeof D + sizeof A + sizeof PC + sizeof USP + sizeof SSP + 10 * sizeof(int) + sizeof CYCLES + sizeof ICOUNT +
            sizeof irq4 + sizeof next_vbl + sizeof frame_end + sizeof RAM1 + sizeof RAM2 + sizeof VID_PAL + sizeof VID_BG +
@@ -321,18 +324,19 @@ static size_t core_size(void) {
            sizeof cc_asic + sizeof cc_bank + sizeof cc_bank68 + sizeof ccpu + sizeof IO.frame;
 }
 size_t machine_state_save(uint8_t **out) {
-    size_t n = core_size() + sound_state_size();
+    size_t n = core_size() + sound_state_size() + amusic_state_size();
     uint8_t *buf = malloc(n), *p = buf;
     memcpy(p, STATE_MAGIC, 8); p += 8;
     PUT(D); PUT(A); PUT(PC); PUT(USP); PUT(SSP); PUT(XF); PUT(NF); PUT(ZF); PUT(VF); PUT(CF); PUT(SF); PUT(TF); PUT(IPL); PUT(STOPPED); PUT(BATCH);
     PUT(CYCLES); PUT(ICOUNT); PUT(irq4); PUT(next_vbl); PUT(frame_end);
     PUT(RAM1); PUT(RAM2); PUT(VID_PAL); PUT(VID_BG); PUT(VID_SPR); PUT(VID_SCRX); PUT(VID_SCRY); PUT(VID_CTRL); PUT(SPR_CTRL);
     PUT(CC_RAM); PUT(CC_IRAM); PUT(cc_asic); PUT(cc_bank); PUT(cc_bank68); PUT(ccpu); PUT(IO.frame);
-    sound_state_save(p);
+    sound_state_save(p); p += sound_state_size();
+    amusic_state_save(p);
     *out = buf; return n;
 }
 int machine_state_load(const uint8_t *d, size_t n) {
-    if (n != core_size() + sound_state_size() || memcmp(d, STATE_MAGIC, 8)) return 0;
+    if (n != core_size() + sound_state_size() + amusic_state_size() || memcmp(d, STATE_MAGIC, 8)) return 0;
     const uint8_t *p = d + 8;
     UPD7810 keep = ccpu;
     GET(D); GET(A); GET(PC); GET(USP); GET(SSP); GET(XF); GET(NF); GET(ZF); GET(VF); GET(CF); GET(SF); GET(TF); GET(IPL); GET(STOPPED); GET(BATCH);
@@ -340,6 +344,7 @@ int machine_state_load(const uint8_t *d, size_t n) {
     GET(RAM1); GET(RAM2); GET(VID_PAL); GET(VID_BG); GET(VID_SPR); GET(VID_SCRX); GET(VID_SCRY); GET(VID_CTRL); GET(SPR_CTRL);
     GET(CC_RAM); GET(CC_IRAM); GET(cc_asic); GET(cc_bank); GET(cc_bank68); GET(ccpu); GET(IO.frame);
     ccpu.rd = keep.rd; ccpu.wr = keep.wr; ccpu.port_in = keep.port_in; ccpu.port_out = keep.port_out; ccpu.an_in = keep.an_in; ccpu.ctx = keep.ctx;
-    sound_state_load(p);
+    sound_state_load(p); p += sound_state_size();
+    amusic_state_load(p);
     return 1;
 }

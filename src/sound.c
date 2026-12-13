@@ -2,6 +2,7 @@
 #include "sound.h"
 #include "platform.h"
 #include "hdpack.h"
+#include "amiga_music.h"
 #include "z80.h"
 #include "ym2151.h"
 #include <stdio.h>
@@ -105,7 +106,7 @@ void sound_master_port_w(uint8_t v) { mainmode = v & 15; }
 void sound_master_comm_w(uint8_t v) {
     switch (mainmode) {
     case 0: slavedata[0] = v & 15; mainmode++; break;
-    case 1: slavedata[1] = v & 15; mainmode++; status |= 1; nmi_req = 1; break;
+    case 1: slavedata[1] = v & 15; mainmode++; status |= 1; nmi_req = 1; amusic_command((uint8_t)(slavedata[0] | slavedata[1] << 4)); break;
     case 2: slavedata[2] = v & 15; mainmode++; break;
     case 3: slavedata[3] = v & 15; mainmode++; status |= 2; nmi_req = 1; break;
     case 4: if (v) sound_reset_line = 1; else { if (sound_reset_line) arcade_reset_cpu(); sound_reset_line = 0; } break;
@@ -130,6 +131,7 @@ uint32_t arcade_keyon_channels(void) { uint32_t k = keych; keych = 0; return k; 
 static double frac; static float pl, pr, cl, cr;
 void arcade_render(int16_t *out, int n, int rate, float gain) {
     if (!loaded) return;
+    ym.mute = amusic_mute_mask();
     double step = (CLOCK / 64.0) / rate;          /* chip samples per output sample */
     for (int i = 0; i < n; i++) {
         frac += step;

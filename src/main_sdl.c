@@ -14,6 +14,7 @@
 #include "filters.h"
 #include "gpu.h"
 #include "sound.h"
+#include "amiga_music.h"
 #include <time.h>
 #include <string.h>
 #include <stdlib.h>
@@ -248,7 +249,7 @@ static const char *HELP[M_COUNT] = {
     "THE GAME RUNS AT 60 HZ; 120 AND 144 HZ SHOW EVERY FRAME EVENLY",
     "FRAME BLEND CROSS-FADES BETWEEN FRAMES AT RATES THAT ARE NOT A MULTIPLE OF 60",
     "SHOWS THE GAME ONE FRAME AHEAD SO CONTROLS RESPOND SOONER", "FILLS THE SIDES OF A WIDE SCREEN",
-    "ARCADE SOUNDTRACK, OR THE AMIGA VERSION'S MUSIC", "UP CAN ALSO JUMP, LIKE THE HOME VERSIONS", "", "PRESS ENTER OR A TO PLAY", ""};
+    "ARCADE TUNES, OR THE AMIGA VERSION'S TUNES (NEEDS YOUR AMIGA .LHA)", "UP CAN ALSO JUMP, LIKE THE HOME VERSIONS", "", "PRESS ENTER OR A TO PLAY", ""};
 
 static void menu_draw(const Settings *s, int sel) {
     for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) {
@@ -567,6 +568,14 @@ static int take_file(const char *src, char *msg, size_t mn) {
     char dir[1100]; ri_path(dir, sizeof dir, "data"); ri_mkdir(dir);
     char p[1100]; int got = 0; size_t n; uint8_t *d;
     const char *ext = strrchr(src, '.');
+    if (ext && (!strcmp(ext, ".lha") || !strcmp(ext, ".LHA") || !strcmp(ext, ".1") || !strcmp(ext, ".bin"))) {
+        char e[300];                                          /* the Amiga version: for the Amiga music setting */
+        if (amusic_install(src, e, sizeof e)) { snprintf(msg, mn, "AMIGA MUSIC IS READY"); return 1; }
+        if (strcmp(ext, ".bin")) {
+            snprintf(msg, mn, "%s", e); for (char *c = msg; *c; c++) if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
+            return 0;
+        }
+    }
     if (ext && (!strcmp(ext, ".zip") || !strcmp(ext, ".ZIP"))) {
         if ((d = zip_read(src, "b22-10-1.19", &n))) {        /* the arcade ROM set: keep the whole zip */
             free(d);
@@ -581,7 +590,7 @@ static int take_file(const char *src, char *msg, size_t mn) {
         else if (looks_like_eprom(d, n)) { data_path(2, p, sizeof p); got += write_file(p, d, n); }
         free(d);
     }
-    if (!got) snprintf(msg, mn, "THAT FILE IS NOT ONE OF THE THREE THE GAME NEEDS");
+    if (!got) snprintf(msg, mn, "THAT FILE IS NOT ONE OF THE FILES THE GAME USES");
     else msg[0] = 0;
     return got;
 }
@@ -599,14 +608,19 @@ static void install_draw(const char *status, int kind) {
         char line[96]; snprintf(line, sizeof line, "%s  %s", have(k) ? "FOUND  " : "NEEDED ", DESC[k]);
         font_draw(mbuf, MW, MH, 70, 98 + k * 14, line, have(k) ? 140 : 255, have(k) ? 235 : 230, have(k) ? 140 : 120, 1);
     }
+    {
+        char line[96]; int ok = amusic_installed();
+        snprintf(line, sizeof line, "%s  AMIGA RAINBOW ISLANDS .LHA  (OPTIONAL: AMIGA MUSIC)", ok ? "FOUND  " : "       ");
+        font_draw(mbuf, MW, MH, 70, 98 + 3 * 14 + 2, line, ok ? 140 : 160, ok ? 235 : 170, ok ? 140 : 200, 1);
+    }
 #ifdef _WIN32
-    wrap_lines("PRESS ENTER OR A TO CHOOSE A FILE, OR DRAG FILES ONTO THIS WINDOW (ZIPS ARE SEARCHED TOO)", 148, 220, 225, 240);
+    wrap_lines("PRESS ENTER OR A TO CHOOSE A FILE, OR DRAG FILES ONTO THIS WINDOW (ZIPS ARE SEARCHED TOO)", 166, 220, 225, 240);
 #else
-    wrap_lines("DRAG THE FILES ONTO THIS WINDOW, OR START THE GAME WITH THEIR PATHS", 148, 220, 225, 240);
+    wrap_lines("DRAG THE FILES ONTO THIS WINDOW, OR START THE GAME WITH THEIR PATHS", 166, 220, 225, 240);
 #endif
     if (status && status[0]) {
         uint8_t r = kind == 1 ? 255 : 140, g = kind == 1 ? 120 : 235, b = kind == 1 ? 120 : 140;
-        wrap_lines(status, 190, r, g, b);
+        wrap_lines(status, 196, r, g, b);
     }
     const char *keys = "ESC QUIT";
     font_draw(mbuf, MW, MH, (MW - font_width(keys, 1)) / 2, MH - 14, keys, 120, 140, 180, 1);
@@ -618,7 +632,7 @@ static int run_installer(SDL_Window *win, SDL_Renderer *ren, SDL_GameController 
     for (int i = 0; i < ninitial; i++) { char m[200]; take_file(initial[i], m, sizeof m); }
     memset(nav_prev, 1, sizeof nav_prev);
     while (result < 0) {
-        if (installed()) {
+        if (installed() && !shot) {
             char e[400];
             char p0[1100], p1[1100], p2[1100]; data_path(0, p0, sizeof p0); data_path(1, p1, sizeof p1); data_path(2, p2, sizeof p2);
             if (machine_load(p0, p1, p2, e, sizeof e)) {
@@ -653,6 +667,71 @@ static int run_installer(SDL_Window *win, SDL_Renderer *ren, SDL_GameController 
     }
     SDL_DestroyTexture(mt);
     return result;
+}
+
+/* ------------------------------------------------------------------ Amiga music setup (first time MUSIC = AMIGA) */
+static void amiga_draw(const char *status, int kind) {
+    for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) {
+        uint8_t *o = mbuf + (y * MW + x) * 3; o[0] = (uint8_t)(8 + y / 12); o[1] = (uint8_t)(10 + y / 10); o[2] = (uint8_t)(40 + y / 5);
+    }
+    const char *t1 = "AMIGA MUSIC";
+    font_draw(mbuf, MW, MH, (MW - font_width(t1, 3)) / 2, 14, t1, 255, 255, 255, 3);
+    wrap_lines("THE AMIGA TUNES ARE PLAYED BY THE AMIGA GAME'S OWN MUSIC PLAYER, SO THEY COME FROM YOUR AMIGA RAINBOW ISLANDS: "
+               "THE WHDLOAD ARCHIVE (.LHA), THE SAME FILE THE AMIGA PC VERSION USES. IT IS ONLY NEEDED ONCE.", 62, 220, 225, 240);
+#ifdef _WIN32
+    wrap_lines("PRESS ENTER OR A TO CHOOSE IT, OR DRAG IT ONTO THIS WINDOW", 130, 255, 230, 120);
+#else
+    wrap_lines("DRAG IT ONTO THIS WINDOW", 130, 255, 230, 120);
+#endif
+    if (status && status[0]) wrap_lines(status, 170, kind == 1 ? 255 : 140, kind == 1 ? 120 : 235, kind == 1 ? 120 : 140);
+    const char *keys = "ESC PLAY WITH THE ARCADE MUSIC";
+    font_draw(mbuf, MW, MH, (MW - font_width(keys, 1)) / 2, MH - 14, keys, 120, 140, 180, 1);
+}
+/* 1 = the Amiga music is set up, 0 = use the arcade music this time */
+static int run_amiga_setup(SDL_Window *win, SDL_Renderer *ren, SDL_GameController **pad) {
+    SDL_Texture *mt = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, MW, MH);
+    SDL_SetWindowTitle(win, "Rainbow Islands Arcade - Amiga music");
+    char status[300] = ""; int kind = 0, result = -1;
+    memset(nav_prev, 1, sizeof nav_prev);
+    while (result < 0) {
+        char src[1100] = ""; SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) result = 0;
+            else if (ev.type == SDL_DROPFILE) { snprintf(src, sizeof src, "%s", ev.drop.file); SDL_free(ev.drop.file); }
+            else if (ev.type == SDL_KEYDOWN) {
+                int sc = ev.key.keysym.scancode;
+                if (sc == 41) result = 0;
+                else if (sc == 40 || sc == 44 || sc == 88) { if (!ri_pick_file(src, sizeof src)) src[0] = 0; }
+            }
+        }
+        if (*pad) {
+            int a = SDL_GameControllerGetButton(*pad, 0), b = SDL_GameControllerGetButton(*pad, 1);
+            if (a && !nav_prev[4] && !ri_pick_file(src, sizeof src)) src[0] = 0;
+            if (b && !nav_prev[5]) result = 0;
+            nav_prev[4] = a; nav_prev[5] = b;
+        }
+        if (src[0]) {
+            char e[300];
+            if (amusic_install(src, e, sizeof e)) {
+                amiga_draw("AMIGA MUSIC IS READY", 3); present_mbuf(ren, mt); SDL_Delay(900); result = 1; break;
+            }
+            snprintf(status, sizeof status, "%s", e); for (char *c = status; *c; c++) if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
+            kind = 1;
+        }
+        if (result < 0) { amiga_draw(status, kind); present_mbuf(ren, mt); SDL_Delay(16); }
+    }
+    SDL_DestroyTexture(mt);
+    SDL_SetWindowTitle(win, "Rainbow Islands Arcade");
+    return result;
+}
+/* the Amiga PC version already installed on this computer: take its copy */
+static void amiga_autodetect(void) {
+    if (amusic_installed()) return;
+    char *pp = SDL_GetPrefPath("RainbowIslandsNative", "RainbowIslands");
+    if (pp) {
+        char p[1100], e[300]; snprintf(p, sizeof p, "%sdata/game_1000.bin", pp); SDL_free(pp);
+        if (ri_exists(p)) amusic_install(p, e, sizeof e);
+    }
 }
 
 /* ------------------------------------------------------------------ main */
@@ -722,6 +801,13 @@ int main(int argc, char **argv) {
         int filt = S.hdart ? FILTER_HD : S.smooth >= 2 ? S.smooth : FILTER_NEAREST;
         SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, hi ? SCREEN_W * HS : SCREEN_W, hi ? SCREEN_H * HS : SCREEN_H);
         SDL_Texture *side_tex = NULL; int side_w = 0;
+        if (S.music) {
+            amiga_autodetect();
+            if (!amusic_installed() && !run_amiga_setup(win, ren, &pad)) S.music = 0;
+            char e[300];
+            if (S.music && !amusic_load(e, sizeof e)) { if (diag_log) fprintf(diag_log, "amiga music: %s\n", e); S.music = 0; }
+        }
+        amusic_enable(S.music);
         machine_reset();
         adev = 0;
         if (S.sound) {

@@ -59,9 +59,9 @@ int ri_pick_file(char *out, size_t n) {
     OPENFILENAMEW ofn;
     memset(&ofn, 0, sizeof ofn);
     ofn.lStructSize = sizeof ofn;
-    ofn.lpstrFilter = L"Arcade files (*.zip;*.bin;*.53)\0*.zip;*.ZIP;*.bin;*.BIN;*.53\0All files (*.*)\0*.*\0";
+    ofn.lpstrFilter = L"Game files (*.zip;*.bin;*.53;*.lha)\0*.zip;*.ZIP;*.bin;*.BIN;*.53;*.lha;*.LHA\0All files (*.*)\0*.*\0";
     ofn.lpstrFile = file; ofn.nMaxFile = 1024;
-    ofn.lpstrTitle = L"Select rbisland.zip, cchip_upd78c11.bin or cchip_b22-15.53";
+    ofn.lpstrTitle = L"Select a game file";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&ofn)) return 0;
     return WideCharToMultiByte(CP_UTF8, 0, file, -1, out, (int)n, NULL, NULL) > 0;
