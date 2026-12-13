@@ -177,12 +177,15 @@ int rt_end_batch(void) {
     cc_due = (long)(CYCLES / 2) - ccpu.cycles;
     if (cc_due > 0) upd7810_run(&ccpu, cc_due);
     if (CYCLES >= next_vbl) {
+        /* vblank: the frame ends here and the picture is taken now, before the game's vblank routine runs (it
+           updates sprites and scroll for the next frame). The interrupt is taken at the start of the next frame. */
         next_vbl += FRAME_CYCLES;
         irq4 = 1;
         upd7810_set_irq(&ccpu, UPD_IRQ_F2);              /* the board also interrupts the C-Chip at vblank (INT2) */
+        return 2;
     }
-    if (irq4 && 4 > IPL) { irq4 = 0; STOPPED = 0; exception(24 + 4, PC); IPL = 4; return CYCLES >= frame_end ? 2 : 1; }
-    return CYCLES >= frame_end ? 2 : 0;
+    if (irq4 && 4 > IPL) { irq4 = 0; STOPPED = 0; exception(24 + 4, PC); IPL = 4; return 1; }
+    return 0;
 }
 int cpu_run(void) {
     for (;;) {

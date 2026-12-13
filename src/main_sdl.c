@@ -821,14 +821,18 @@ int main(int argc, char **argv) {
         SDL_DisplayMode cur; int mon_hz = 60;
         if (SDL_GetCurrentDisplayMode(0, &cur) == 0 && cur.refresh_rate > 0) mon_hz = cur.refresh_rate;
         int hz = FPS_CHOICES[S.fps] ? FPS_CHOICES[S.fps] : mon_hz;
-        int vsync = hz >= mon_hz - 1 && hz <= mon_hz + 1;
+        /* a 60, 120, 180 or 240 Hz display: lock the game to the display (exactly one game frame every 1, 2, 3 or 4
+           refreshes), so motion is perfectly even; the sound is kept in step by the gentle resampling */
+        int lock_k = 0;
+        { int k = (mon_hz + 30) / 60; if (k >= 1 && abs(mon_hz - 60 * k) <= 1) lock_k = k; }
+        int vsync = lock_k || (hz >= mon_hz - 1 && hz <= mon_hz + 1);
         SDL_RenderSetVSync(ren, vsync);
         uint64_t freq = SDL_GetPerformanceFrequency(), t_last = SDL_GetPerformanceCounter(), t_present = t_last;
         const uint64_t game_ticks = freq / 60, present_ticks = freq / (uint64_t)hz;
-        uint64_t acc = 0;
+        uint64_t acc = 0; int64_t acc_s = 0; int present_n = 0;
         int paused = 0, playing = 1, frames = 0, auto_start = -1;
         uint8_t keys_p1 = 0, keys_sys = 0;
-        if (diag_log) { fprintf(diag_log, "start: %dx%d hz %d (monitor %d) vsync %d hd %d filter %d\n", S.res_w, S.res_h, hz, mon_hz, vsync, S.hdart, S.smooth); fflush(diag_log); }
+        if (diag_log) { fprintf(diag_log, "start: %dx%d hz %d (monitor %d) vsync %d locked %d hd %d filter %d\n", S.res_w, S.res_h, hz, mon_hz, vsync, lock_k, S.hdart, S.smooth); fflush(diag_log); }
         int need_render = 1;
         while (playing) {
             SDL_Event ev; int open_menu = 0;
@@ -897,11 +901,20 @@ int main(int argc, char **argv) {
             IO.p1 = p1; IO.p2 = (keys_sys & 4) ? IN_START : 0;
 
             uint64_t now = SDL_GetPerformanceCounter();
+            int run_n = 0;
             if (!paused) {
-                acc += now - t_last;
-                if (acc > game_ticks * 4) acc = game_ticks * 4;
-                while (acc >= game_ticks) {
-                    acc -= game_ticks;
+                if (lock_k) {
+                    const int64_t gt = (int64_t)game_ticks;
+                    acc_s += (int64_t)(now - t_last);
+                    if (acc_s > 2 * gt) acc_s = 2 * gt;
+                    if (++present_n >= lock_k && acc_s >= gt / 2) { present_n = 0; acc_s -= gt; run_n = 1; }
+                    if (acc_s < -2 * gt) acc_s = -2 * gt;
+                } else {
+                    acc += now - t_last;
+                    if (acc > game_ticks * 4) acc = game_ticks * 4;
+                    while (acc >= game_ticks) { acc -= game_ticks; run_n++; }
+                }
+                for (int rn = 0; rn < run_n; rn++) {
                     memcpy(rgb_prev, rgb, sizeof rgb);
                     machine_run_frame(); frames++;
                     static int16_t a[2 * 735]; machine_audio(a, 735, 44100); queue_audio(a, 735);
@@ -915,7 +928,7 @@ int main(int argc, char **argv) {
                 }
             }
             t_last = now;
-            double t = paused ? 1.0 : (double)acc / game_ticks;
+            double t = (paused || lock_k) ? 1.0 : (double)acc / game_ticks;
 
             /* ---- picture ---- */
             const uint8_t *show = rgb; int show_w = SCREEN_W, show_h = SCREEN_H;
